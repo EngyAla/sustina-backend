@@ -10,6 +10,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 
 import { CreateDataEntryDto } from './dto/create-data-entry.dto.js';
 import { QueryDataEntriesDto } from './dto/query-data-entries.dto.js';
+import { UpdateDataEntryDto } from './dto/update-data-entry.dto.js';
 
 import {
     DataEntryStatus,
@@ -440,6 +441,262 @@ export class DataEntriesService {
         );
 
         return { data: entry };
+    }
+
+    async update(
+        user: CurrentUser,
+        entryId: string,
+        dto: UpdateDataEntryDto,
+    ) {
+        const organizationId = this.ensureOrganization(user);
+
+        const existingEntry = await this.prisma.dataEntry.findFirst({
+            where: {
+                id: entryId,
+                organizationId,
+            },
+            include: {
+                dataItem: {
+                    select: {
+                        id: true,
+                        frequency: true,
+                    },
+                },
+            },
+        });
+
+        if (!existingEntry) {
+            throw new NotFoundException('Data entry not found');
+        }
+
+        await this.ensureDepartmentAccess(
+            user,
+            existingEntry.departmentId,
+            organizationId,
+        );
+
+        // Resolve the reporting period using the KPI frequency.
+        const periodKey = dto.periodKey ?? existingEntry.periodKey;
+
+        const { start, end } = this.resolvePeriod(
+            existingEntry.dataItem.frequency,
+            periodKey,
+        );
+
+        // Validate a new collector only when one is supplied.
+        let collectorId = existingEntry.dataCollectorId;
+
+        if (dto.dataCollectorId) {
+            if (
+                user.role === UserRole.ORG_MEMBER &&
+                dto.dataCollectorId !== user.id
+            ) {
+                throw new ForbiddenException(
+                    'Employees can only assign themselves as the data collector',
+                );
+            }
+
+            const collector = await this.prisma.user.findFirst({
+                where: {
+                    id: dto.dataCollectorId,
+                    organizationId,
+                    departmentId: existingEntry.departmentId,
+                    role: UserRole.ORG_MEMBER,
+                    status: UserStatus.ACTIVE,
+                    deletedAt: null,
+                },
+                select: {
+                    id: true,
+                },
+            });
+
+            if (!collector) {
+                throw new BadRequestException(
+                    'Data collector must be an active employee in the KPI department',
+                );
+            }
+
+            collectorId = collector.id;
+        }
+
+        try {
+            const updatedEntry = await this.prisma.dataEntry.update({
+                where: {
+                    id: existingEntry.id,
+                },
+                data: {
+                    ...(dto.value !== undefined && {
+                        value: new Prisma.Decimal(dto.value),
+                    }),
+
+                    ...(dto.notes !== undefined && {
+                        notes: dto.notes?.trim() || null,
+                    }),
+
+                    ...(dto.periodKey !== undefined && {
+                        periodKey,
+                        periodStart: start,
+                        periodEnd: end,
+                    }),
+
+                    ...(dto.dataCollectorId !== undefined && {
+                        dataCollectorId: collectorId,
+                    }),
+                },
+                include: {
+                    dataItem: {
+                        select: {
+                            id: true,
+                            code: true,
+                            name: true,
+                            category: true,
+                            unit: true,
+                            frequency: true,
+                        },
+                    },
+                    department: {
+                        select: {
+                            id: true,
+                            name: true,
+                        },
+                    },
+                    enteredBy: {
+                        select: {
+                            id: true,
+                            firstName: true,
+                            lastName: true,
+                            email: true,
+                        },
+                    },
+                    dataCollector: {
+                        select: {
+                            id: true,
+                            firstName: true,
+                            lastName: true,
+                            email: true,
+                        },
+                    },
+                },
+            });
+
+            return {
+                message: 'ESG data entry updated successfully',
+                data: updatedEntry,
+            };
+        } catch (error) {
+            if (
+                error instanceof Prisma.PrismaClientKnownRequestError &&
+                error.code === 'P2002'
+            ) {
+                throw new ConflictException(
+                    'A data entry already exists for this KPI and reporting period',
+                );
+            }
+
+            throw error;
+        }
+    }
+
+    async delete(
+        user: CurrentUser,
+        entryId: string,
+    ) {
+        const organizationId = this.ensureOrganization(user);
+
+        const entry = await this.prisma.dataEntry.findFirst({
+            where: {
+                id: entryId,
+                organizationId,
+            },
+            select: {
+                id: true,
+                departmentId: true,
+                supportingDocuments: {
+                    select: {
+                        id: true,
+                        cloudinaryPublicId: true,
+                    },
+                },
+            },
+        });
+
+        if (!entry) {
+            throw new NotFoundException('Data entry not found');
+        }
+
+        await this.ensureDepartmentAccess(
+            user,
+            entry.departmentId,
+            organizationId,
+        );
+
+        // Delete the remote evidence files before deleting the database record.
+        // If storage deletion fails, the database records remain available.
+        for (const document of entry.supportingDocuments) {
+            await this.documentsService.deleteEvidenceDocument(
+                document.cloudinaryPublicId,
+            );
+        }
+
+        await this.prisma.dataEntry.delete({
+            where: {
+                id: entry.id,
+            },
+        });
+
+        return {
+            message: 'ESG data entry and its supporting documents deleted successfully',
+        };
+    }
+
+    async deleteDocument(
+        user: CurrentUser,
+        entryId: string,
+        documentId: string,
+    ) {
+        const organizationId = this.ensureOrganization(user);
+
+        const document = await this.prisma.supportingDocument.findFirst({
+            where: {
+                id: documentId,
+                dataEntryId: entryId,
+                organizationId,
+                dataEntry: {
+                    organizationId,
+                },
+            },
+            include: {
+                dataEntry: {
+                    select: {
+                        departmentId: true,
+                    },
+                },
+            },
+        });
+
+        if (!document) {
+            throw new NotFoundException('Supporting document not found');
+        }
+
+        await this.ensureDepartmentAccess(
+            user,
+            document.dataEntry.departmentId,
+            organizationId,
+        );
+
+        await this.documentsService.deleteEvidenceDocument(
+            document.cloudinaryPublicId,
+        );
+
+        await this.prisma.supportingDocument.delete({
+            where: {
+                id: document.id,
+            },
+        });
+
+        return {
+            message: 'Supporting document deleted successfully',
+        };
     }
 
     async uploadDocument(

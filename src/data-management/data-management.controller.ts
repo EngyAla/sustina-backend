@@ -18,6 +18,8 @@ import { RequirePermission } from '../common/decorators/require-permission.decor
 
 import { EmployeePermissionType } from '../generated/prisma/enums.js';
 
+import { DepartmentItemsQueryDto } from './dto/department-items-query.dto.js';
+
 interface AuthenticatedRequest {
     user: {
         id: string;
@@ -71,15 +73,7 @@ export class DataManagementController {
         @Req() req: AuthenticatedRequest,
         @Param('departmentId', ParseUUIDPipe)
         departmentId: string,
-        @Query() filters: {
-            year?: string;
-            search?: string;
-            category?: string;
-            frequency?: string;
-            status?: string;
-            page?: string;
-            limit?: string;
-        },
+        @Query() filters: DepartmentItemsQueryDto,
     ) {
         return this.dataManagementService.getDepartmentItems(
             req.user,

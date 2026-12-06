@@ -2,6 +2,8 @@ import {
     Controller,
     Get,
     Post,
+    Patch,
+    Delete,
     Param,
     Body,
     Query,
@@ -19,6 +21,7 @@ import { DataEntriesService } from './data-entries.service.js';
 
 import { CreateDataEntryDto } from './dto/create-data-entry.dto.js';
 import { QueryDataEntriesDto } from './dto/query-data-entries.dto.js';
+import { UpdateDataEntryDto } from './dto/update-data-entry.dto.js';
 
 
 import { PermissionsGuard } from '../common/guards/permissions.guard.js';
@@ -70,6 +73,40 @@ export class DataEntriesController {
     ) {
         return this.dataEntriesService.findOne(req.user, id);
     }
+
+    @Patch(':id')
+    @RequirePermission(EmployeePermissionType.EDIT)
+    update(
+        @Req() req: AuthenticatedRequest,
+        @Param('id', ParseUUIDPipe) id: string,
+        @Body() dto: UpdateDataEntryDto,
+    ) {
+        return this.dataEntriesService.update(req.user, id, dto);
+    }
+
+    @Delete(':id')
+    @RequirePermission(EmployeePermissionType.DELETE)
+    delete(
+        @Req() req: AuthenticatedRequest,
+        @Param('id', ParseUUIDPipe) id: string,
+    ) {
+        return this.dataEntriesService.delete(req.user, id);
+    }
+
+    @Delete(':id/documents/:documentId')
+    @RequirePermission(EmployeePermissionType.DELETE)
+    deleteDocument(
+        @Req() req: AuthenticatedRequest,
+        @Param('id', ParseUUIDPipe) id: string,
+        @Param('documentId', ParseUUIDPipe) documentId: string,
+    ) {
+        return this.dataEntriesService.deleteDocument(
+            req.user,
+            id,
+            documentId,
+        );
+    }
+
 
     @Post(':id/documents')
     @RequirePermission(EmployeePermissionType.FILE_UPLOAD)

@@ -15,6 +15,8 @@ import {
     UserStatus,
 } from '../generated/prisma/enums.js';
 
+import { DepartmentItemsQueryDto } from './dto/department-items-query.dto.js';
+
 interface CurrentUser {
     id: string;
     role: UserRole;
@@ -24,15 +26,6 @@ interface CurrentUser {
 
 type ItemCompletionStatus = 'COMPLETE' | 'IN_PROGRESS' | 'MISSING';
 
-interface DataManagementFilters {
-    year?: string;
-    search?: string;
-    category?: string;
-    frequency?: string;
-    status?: string;
-    page?: string;
-    limit?: string;
-}
 
 @Injectable()
 export class DataManagementService {
@@ -601,7 +594,7 @@ export class DataManagementService {
     async getDepartmentItems(
         user: CurrentUser,
         departmentId: string,
-        filters: DataManagementFilters,
+        filters: DepartmentItemsQueryDto,
     ) {
         const organizationId = this.getOrganizationId(user);
         const year = this.getYear(filters.year);
@@ -612,72 +605,31 @@ export class DataManagementService {
             departmentId,
         );
 
-        const page = filters.page
-            ? Number(filters.page)
-            : 1;
+        const page = filters.page ?? 1;
+        const limit = filters.limit ?? 10;
 
-        const limit = filters.limit
-            ? Number(filters.limit)
-            : 10;
-
-        if (
-            !Number.isInteger(page) ||
-            page < 1 ||
-            !Number.isInteger(limit) ||
-            limit < 1 ||
-            limit > 100
-        ) {
-            throw new BadRequestException(
-                'page must be >= 1 and limit must be between 1 and 100',
-            );
-        }
-
+        const frequency = filters.frequency;
+        const status = filters.status as
+            | ItemCompletionStatus
+            | undefined;
         let category: ESGCategory | undefined;
-        let frequency: DataFrequency | undefined;
-        let status: ItemCompletionStatus | undefined;
 
         if (filters.category) {
-            if (
-                !Object.values(ESGCategory).includes(
-                    filters.category as ESGCategory,
-                )
-            ) {
-                throw new BadRequestException(
-                    'Invalid ESG category',
-                );
+            const categoryMap: Record<string, ESGCategory> = {
+                E: ESGCategory.ENVIRONMENTAL,
+                S: ESGCategory.SOCIAL,
+                G: ESGCategory.GOVERNANCE,
+
+                ENVIRONMENTAL: ESGCategory.ENVIRONMENTAL,
+                SOCIAL: ESGCategory.SOCIAL,
+                GOVERNANCE: ESGCategory.GOVERNANCE,
+            };
+
+            category = categoryMap[filters.category];
+
+            if (!category) {
+                throw new BadRequestException('Invalid ESG category');
             }
-
-            category = filters.category as ESGCategory;
-        }
-
-        if (filters.frequency) {
-            if (
-                !Object.values(DataFrequency).includes(
-                    filters.frequency as DataFrequency,
-                )
-            ) {
-                throw new BadRequestException(
-                    'Invalid data frequency',
-                );
-            }
-
-            frequency = filters.frequency as DataFrequency;
-        }
-
-        if (filters.status) {
-            const allowedStatuses = [
-                'COMPLETE',
-                'IN_PROGRESS',
-                'MISSING',
-            ];
-
-            if (!allowedStatuses.includes(filters.status)) {
-                throw new BadRequestException(
-                    'status must be COMPLETE, IN_PROGRESS, or MISSING',
-                );
-            }
-
-            status = filters.status as ItemCompletionStatus;
         }
 
         const allItems = await this.loadDepartmentItems(
@@ -729,6 +681,8 @@ export class DataManagementService {
             skip + limit,
         );
 
+        const departmentStatistics = this.getStatistics(allItems);
+
         return {
             message: 'Department data items retrieved successfully',
 
@@ -738,6 +692,15 @@ export class DataManagementService {
                 department: {
                     id: department.id,
                     name: department.name,
+                },
+
+                statistics: {
+                    totalDataItems: departmentStatistics.total,
+                    completedData: departmentStatistics.complete,
+                    inProgressData: departmentStatistics.inProgress,
+                    missingData: departmentStatistics.missing,
+                    completionPercentage:
+                        departmentStatistics.completionPercentage,
                 },
 
                 items: paginatedItems,
