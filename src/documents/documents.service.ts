@@ -328,4 +328,32 @@ export class DocumentsService {
         );
         }
     }
+
+    async uploadSupplierDocument(file: Express.Multer.File) {
+        if (!file || !file.buffer) {
+        throw new BadRequestException('Supplier document is required');
+        }
+
+        if (file.size > MAX_EVIDENCE_SIZE) {
+        throw new BadRequestException('File size cannot exceed 25 MB');
+        }
+
+        const detectedType = await fileTypeFromBuffer(file.buffer);
+
+        const allowedSupplierTypes = new Set([
+        'application/pdf',
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'application/vnd.ms-excel',
+        ]);
+
+        if (!detectedType || !allowedSupplierTypes.has(detectedType.mime)) {
+        throw new BadRequestException(
+            'Only valid PDF, XLSX, and XLS files are allowed',
+        );
+        }
+
+        // Reuse the existing secure upload, malware scanning, and hashing flow.
+        return this.uploadEvidenceDocument(file);
+    }
+
 }

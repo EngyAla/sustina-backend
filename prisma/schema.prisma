@@ -74,6 +74,18 @@ enum SupportingDocumentType {
   OTHER
 }
 
+enum SupplierESGDataStatus {
+  NOT_UPLOADED
+  NEEDS_REVIEW
+  COMPLETED_AND_APPROVED
+}
+
+enum SupplierDocumentReviewStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
 model Sector {
   id          String  @id @default(uuid())
   name        String  @unique
@@ -154,6 +166,10 @@ model Organization {
 
   permissions Permission[]
 
+  suppliers           Supplier[]
+  supplierCodeCounter SupplierCodeCounter?
+  supplierDocuments   SupplierDocument[]
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -200,6 +216,9 @@ model User {
 
   refreshSessions   RefreshSession[]
   passwordResetOtps PasswordResetOtp[]
+
+  supplierDocumentsUploaded  SupplierDocument[] @relation("SupplierDocumentUploader")
+  supplierDocumentsReviewed  SupplierDocument[] @relation("SupplierDocumentReviewer")
 
   lastLoginAt DateTime?
   createdAt   DateTime  @default(now())
@@ -507,6 +526,119 @@ model SupportingDocument {
   @@index([uploadedById])
   @@index([sha256])
   @@index([scanStatus])
+}
+
+// ==========================================
+// SUPPLIER CATEGORIES
+// Global categories shared by all organizations
+// ==========================================
+
+model SupplierCategory {
+  id          String  @id @default(uuid())
+  name        String  @unique
+  description String?
+  isActive    Boolean @default(true)
+  sortOrder   Int     @default(0)
+
+  suppliers Supplier[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([isActive, sortOrder])
+}
+
+// ==========================================
+// SUPPLIERS
+// ==========================================
+
+model Supplier {
+  id String @id @default(uuid())
+
+  supplierCode String
+  name         String
+  description  String
+
+  email   String?
+  phone   String?
+  address String
+  country String?
+
+  esgDataStatus SupplierESGDataStatus @default(NOT_UPLOADED)
+
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  categoryId String
+  category   SupplierCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+
+  documents  SupplierDocument[]
+
+  deletedAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([organizationId, supplierCode])
+  @@index([organizationId, deletedAt])
+  @@index([organizationId, name])
+  @@index([organizationId, categoryId])
+  @@index([organizationId, esgDataStatus])
+}
+
+// ==========================================
+// SUPPLIER CODE COUNTER
+// Generates supplier codes independently
+// for each organization
+// ==========================================
+
+model SupplierCodeCounter {
+  organizationId String       @id
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  currentValue Int @default(0)
+
+  updatedAt DateTime @updatedAt
+}
+
+model SupplierDocument {
+  id String @id @default(uuid())
+
+  supplierId String
+  supplier   Supplier @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  uploadedById String
+  uploadedBy   User @relation("SupplierDocumentUploader", fields: [uploadedById], references: [id], onDelete: Restrict)
+
+  reviewedById String?
+  reviewedBy   User? @relation("SupplierDocumentReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  originalFileName String
+  mimeType         String
+  sizeBytes        Int
+
+  cloudinaryPublicId String @unique
+  secureUrl          String
+
+  sha256     String
+  scanStatus DocumentScanStatus @default(PENDING)
+
+  reviewStatus SupplierDocumentReviewStatus @default(PENDING)
+  reviewNotes  String?
+  reviewedAt   DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([organizationId, supplierId])
+  @@index([uploadedById])
+  @@index([reviewedById])
+  @@index([reviewStatus])
+  @@index([scanStatus])
+  @@index([sha256])
 }
 
 model RefreshSession {

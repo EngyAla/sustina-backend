@@ -17,6 +17,7 @@ import { PermissionsModule } from './permissions/permissions.module.js';
 import { CommonModule } from './common/common.module.js';
 import { DataEntriesModule } from './data-entries/data-entries.module.js';
 import { DataManagementModule } from './data-management/data-management.module.js';
+import { SuppliersModule } from './suppliers/suppliers.module.js';
 
 
 @Module({
@@ -37,7 +38,8 @@ import { DataManagementModule } from './data-management/data-management.module.j
     EmployeesModule,
     PermissionsModule,
     DataEntriesModule,
-    DataManagementModule
+    DataManagementModule,
+    SuppliersModule,
   ],
   controllers: [AppController],
   providers: [AppService],

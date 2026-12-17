@@ -19,7 +19,7 @@ export class OrgAdminGuard implements CanActivate {
 
         if (user.role !== 'ORG_ADMIN') {
             throw new ForbiddenException(
-                'Only organization administrators can manage employees',
+                'Only organization administrators can manage this resource',
             );
         }
 
