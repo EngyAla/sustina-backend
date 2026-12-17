@@ -18,6 +18,7 @@ import { CommonModule } from './common/common.module.js';
 import { DataEntriesModule } from './data-entries/data-entries.module.js';
 import { DataManagementModule } from './data-management/data-management.module.js';
 import { SuppliersModule } from './suppliers/suppliers.module.js';
+import { ChatbotModule } from './chatbot/chatbot.module.js';
 
 
 @Module({
@@ -40,6 +41,7 @@ import { SuppliersModule } from './suppliers/suppliers.module.js';
     DataEntriesModule,
     DataManagementModule,
     SuppliersModule,
+    ChatbotModule,
   ],
   controllers: [AppController],
   providers: [AppService],

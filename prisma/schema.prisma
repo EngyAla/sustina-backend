@@ -86,6 +86,11 @@ enum SupplierDocumentReviewStatus {
   REJECTED
 }
 
+enum ChatMessageRole {
+  USER
+  ASSISTANT
+}
+
 model Sector {
   id          String  @id @default(uuid())
   name        String  @unique
@@ -169,6 +174,7 @@ model Organization {
   suppliers           Supplier[]
   supplierCodeCounter SupplierCodeCounter?
   supplierDocuments   SupplierDocument[]
+  chatConversations   ChatConversation[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -219,6 +225,8 @@ model User {
 
   supplierDocumentsUploaded  SupplierDocument[] @relation("SupplierDocumentUploader")
   supplierDocumentsReviewed  SupplierDocument[] @relation("SupplierDocumentReviewer")
+
+  createdChatConversations ChatConversation[] @relation("ChatConversationCreator")
 
   lastLoginAt DateTime?
   createdAt   DateTime  @default(now())
@@ -670,4 +678,42 @@ model PasswordResetOtp {
 
   @@index([userId, createdAt])
   @@index([expiresAt])
+}
+
+// ==========================================
+// AI CHATBOT CONVERSATIONS & MESSAGES
+// ==========================================
+
+model ChatConversation {
+  id String @id @default(uuid())
+
+  title String
+
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  createdById String
+  createdBy   User @relation("ChatConversationCreator", fields: [createdById], references: [id], onDelete: Restrict)
+
+  messages ChatMessage[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([organizationId, updatedAt])
+  @@index([createdById])
+}
+
+model ChatMessage {
+  id String @id @default(uuid())
+
+  conversationId String
+  conversation   ChatConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  role    ChatMessageRole
+  content String          @db.Text
+
+  createdAt DateTime @default(now())
+
+  @@index([conversationId, createdAt])
 }
